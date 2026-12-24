@@ -34,6 +34,9 @@ export function parseAppSettings(rows: RawSettingRow[] | null | undefined): AppS
           result.obs_qr_path = row.value;
         }
         break;
+      case "obs_1x1_summary_active":
+        if (typeof row.value === "boolean") result.obs_1x1_summary_active = row.value;
+        break;
       default:
         break;
     }

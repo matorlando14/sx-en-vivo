@@ -27,6 +27,7 @@ export interface AppSettingsMap {
   linea_open: boolean;
   obs_qr_active: boolean;
   obs_qr_path: QrTargetPath;
+  obs_1x1_summary_active: boolean;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettingsMap = {
@@ -37,6 +38,7 @@ export const DEFAULT_APP_SETTINGS: AppSettingsMap = {
   linea_open: true,
   obs_qr_active: false,
   obs_qr_path: "/linea",
+  obs_1x1_summary_active: false,
 };
 
 export interface VoiceMessage {

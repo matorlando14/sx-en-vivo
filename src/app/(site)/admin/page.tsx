@@ -139,7 +139,7 @@ export default function AdminPage() {
       {tab === "linea" ? (
         <AdminLineaTab settings={settings} onSettingsUpdated={setSettings} />
       ) : tab === "1x1" ? (
-        <Admin1x1Tab settings={settings} />
+        <Admin1x1Tab settings={settings} onSettingsUpdated={setSettings} />
       ) : (
         <AdminObsTab settings={settings} onSettingsUpdated={setSettings} />
       )}

@@ -52,6 +52,13 @@ export function AdminObsTab({ settings, onSettingsUpdated }: AdminObsTabProps) {
       desc: "Tarjeta flotante azul y oro en la esquina superior derecha para proyectar el QR de Hub SX, Línea Bostera o 1×1 sin tapar los otros overlays.",
       note: "Controlalo en tiempo real desde el botón 'QR en pantalla' arriba en la cabina.",
     },
+    {
+      key: "1x1-resumen",
+      title: "Overlay — Resumen Final 1×1",
+      url: `${origin}/overlay/1x1-resumen`,
+      desc: "Placa panorámica 16:9 centrada con marcador, promedios, Figura, Aplazo, notas Chat/Sangre de todo el plantel, Top 3 y sponsor en vivo.",
+      note: "Controlalo en vivo desde el botón 'Pasar a OBS' en la Placa Viral del 1×1.",
+    },
   ];
 
   const handleCopy = async (key: string, url: string) => {
@@ -97,7 +104,7 @@ export function AdminObsTab({ settings, onSettingsUpdated }: AdminObsTabProps) {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {overlays.map((ov) => (
           <div
             key={ov.key}
@@ -161,8 +168,7 @@ export function AdminObsTab({ settings, onSettingsUpdated }: AdminObsTabProps) {
             Sponsor opcional en pantalla
           </h3>
           <p className="text-xs text-[#94A3B8]">
-            Se muestra en `/`, en los overlays de OBS y en las placas PNG del
-            1×1 (ideal para marcas como Medical Hair, Rasti o una yerba).
+            Se muestra en los overlays de OBS y en las placas PNG del 1×1
           </p>
         </div>
 

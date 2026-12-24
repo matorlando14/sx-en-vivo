@@ -26,6 +26,7 @@ const updateSettingsSchema = z.object({
   linea_open: z.boolean().optional(),
   obs_qr_active: z.boolean().optional(),
   obs_qr_path: z.enum(["/", "/linea", "/1x1"]).optional(),
+  obs_1x1_summary_active: z.boolean().optional(),
 });
 
 export async function PATCH(req: Request) {

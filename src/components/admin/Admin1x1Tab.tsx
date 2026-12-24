@@ -29,11 +29,15 @@ import type {
 
 interface Admin1x1TabProps {
   settings: AppSettingsMap;
+  onSettingsUpdated?: (next: AppSettingsMap) => void;
 }
 
 const WHOLE_SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-export function Admin1x1Tab({ settings }: Admin1x1TabProps) {
+export function Admin1x1Tab({
+  settings,
+  onSettingsUpdated,
+}: Admin1x1TabProps) {
   const [data, setData] = useState<Admin1x1Data | null>(null);
   const [selectedMatchId, setSelectedMatchId] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -683,7 +687,11 @@ export function Admin1x1Tab({ settings }: Admin1x1TabProps) {
           })()}
 
           {/* Generador de placa PNG */}
-          <ViralCardGenerator scoreboard={scoreboard} settings={settings} />
+          <ViralCardGenerator
+            scoreboard={scoreboard}
+            settings={settings}
+            onSettingsUpdated={onSettingsUpdated}
+          />
         </>
       ) : (
         <div className="rounded-2xl border border-[#1E3A5F] bg-[#0D1F3C] p-10 text-center">

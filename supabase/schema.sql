@@ -22,7 +22,8 @@ INSERT INTO public.app_settings (key, value) VALUES
   ('sponsor_logo_url', '""'::jsonb),
   ('linea_open', 'true'::jsonb),
   ('obs_qr_active', 'false'::jsonb),
-  ('obs_qr_path', '"/linea"'::jsonb)
+  ('obs_qr_path', '"/linea"'::jsonb),
+  ('obs_1x1_summary_active', 'false'::jsonb)
 ON CONFLICT (key) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
