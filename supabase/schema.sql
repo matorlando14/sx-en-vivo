@@ -1,5 +1,5 @@
 -- ============================================================================
--- SX En Vivo — Esquema completo para Supabase (Free Tier / Costo $0)
+-- SX En Vivo — Esquema completo para Supabase
 -- Ejecutar en Supabase Dashboard -> SQL Editor -> New Query -> Run
 -- Idempotente: seguro de ejecutar mas de una vez.
 -- ============================================================================
@@ -365,7 +365,7 @@ DO $$
 DECLARE
   t text;
 BEGIN
-  FOREACH t IN ARRAY ARRAY['voice_messages', 'match_lineups', 'player_ratings', 'app_settings', 'matches']
+  FOREACH t IN ARRAY ARRAY['voice_messages', 'match_lineups', 'player_ratings', 'app_settings', 'matches', 'players']
   LOOP
     IF NOT EXISTS (
       SELECT 1
@@ -382,7 +382,7 @@ $$;
 
 -- ----------------------------------------------------------------------------
 -- 12. OPCIONAL: LIMPIEZA AUTOMATICA DE AUDIOS > 48 HORAS (pg_cron)
--- Descomentar si habilitas la extension pg_cron en Supabase Free:
+-- Descomentar si habilitas la extension pg_cron en Supabase:
 -- Database -> Extensions -> pg_cron -> Enable
 -- ----------------------------------------------------------------------------
 -- CREATE EXTENSION IF NOT EXISTS pg_cron;

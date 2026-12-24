@@ -389,17 +389,33 @@ describe("API routes (caché CDN, resiliencia, flood control y concurrencia)", (
     state.cleanupRows = [];
   });
 
-  it("aplica Cache-Control público en /api/settings y /api/1x1/active, y no-store con deviceId", async () => {
-    const sRes = await getSettings();
+  it("aplica Cache-Control público en /api/settings y /api/1x1/active, y no-store con deviceId o live=1", async () => {
+    const sRes = await getSettings(
+      new Request("http://localhost:3000/api/settings")
+    );
     expect(sRes.status).toBe(200);
     expect(sRes.headers.get("cache-control")).toContain("s-maxage=5");
     expect(sRes.headers.get("cache-control")).toContain("stale-while-revalidate=15");
+
+    const sLiveRes = await getSettings(
+      new Request("http://localhost:3000/api/settings?live=1")
+    );
+    expect(sLiveRes.status).toBe(200);
+    expect(sLiveRes.headers.get("cache-control")).toContain("no-store");
+    expect(sLiveRes.headers.get("vercel-cdn-cache-control")).toBe("no-store");
 
     const pubRes = await getActive1x1(
       new Request("http://localhost:3000/api/1x1/active")
     );
     expect(pubRes.status).toBe(200);
     expect(pubRes.headers.get("cache-control")).toContain("s-maxage=5");
+
+    const liveRes = await getActive1x1(
+      new Request("http://localhost:3000/api/1x1/active?live=1")
+    );
+    expect(liveRes.status).toBe(200);
+    expect(liveRes.headers.get("cache-control")).toContain("no-store");
+    expect(liveRes.headers.get("vercel-cdn-cache-control")).toBe("no-store");
 
     const privRes = await getActive1x1(
       new Request("http://localhost:3000/api/1x1/active?deviceId=dev-abcdef")

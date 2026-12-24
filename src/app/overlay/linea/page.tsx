@@ -203,7 +203,7 @@ export default function OverlayLineaPage() {
   );
 
   useEffect(() => {
-    fetch("/api/settings", { cache: "no-store" })
+    fetch("/api/settings?live=1", { cache: "no-store" })
       .then((r) => r.json())
       .then((d: { settings?: AppSettingsMap }) => {
         if (d.settings) setSettings(d.settings);
@@ -271,7 +271,7 @@ export default function OverlayLineaPage() {
           "postgres_changes",
           { event: "*", schema: "public", table: "app_settings" },
           () => {
-            fetch("/api/settings", { cache: "no-store" })
+            fetch("/api/settings?live=1", { cache: "no-store" })
               .then((r) => r.json())
               .then((d: { settings?: AppSettingsMap }) => {
                 if (d.settings) setSettings(d.settings);

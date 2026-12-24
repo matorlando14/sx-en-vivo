@@ -45,7 +45,7 @@ export default function OverlayQrPage() {
           return;
         }
       }
-      const res = await fetch("/api/settings", { cache: "no-store" });
+      const res = await fetch("/api/settings?live=1", { cache: "no-store" });
       if (res.ok) {
         const json = (await res.json()) as { settings?: AppSettingsMap };
         if (json.settings) setSettings(json.settings);

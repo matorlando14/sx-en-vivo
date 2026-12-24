@@ -605,7 +605,7 @@ export function AdminLineaTab({
             disabled={cleaningStorage}
             onClick={() => void handleCleanupOldAudios()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-200 hover:bg-red-500/20 disabled:opacity-50 cursor-pointer"
-            title="Elimina audios y archivos mayores a 24 horas para cuidar el Storage Free"
+            title="Elimina audios y archivos mayores a 24 horas para liberar espacio en Storage"
           >
             {cleaningStorage ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

@@ -14,8 +14,10 @@ export const dynamic = "force-dynamic";
 const PUBLIC_CACHE_HEADERS = {
   "Cache-Control": "public, s-maxage=5, stale-while-revalidate=15",
 };
-const PRIVATE_CACHE_HEADERS = {
-  "Cache-Control": "private, no-store",
+const NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store, no-cache, must-revalidate",
+  "CDN-Cache-Control": "no-store",
+  "Vercel-CDN-Cache-Control": "no-store",
 };
 
 function emptyScoreboard(configured: boolean, warning?: string): ScoreboardData {
@@ -46,7 +48,9 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const deviceId = searchParams.get("deviceId")?.trim() || null;
   const matchId = searchParams.get("matchId")?.trim() || null;
-  const responseHeaders = deviceId ? PRIVATE_CACHE_HEADERS : PUBLIC_CACHE_HEADERS;
+  const isLiveBypass = searchParams.get("live") === "1";
+  const responseHeaders =
+    isLiveBypass || Boolean(deviceId) ? NO_STORE_HEADERS : PUBLIC_CACHE_HEADERS;
 
   try {
     const supabase = getSupabaseAdmin();

@@ -16,6 +16,9 @@ import {
   type ScoreboardData,
 } from "@/types/database";
 
+const FALLBACK_POLL_MS = 2000;
+const RATINGS_DEBOUNCE_MS = 120;
+
 export default function Overlay1x1Page() {
   const [scoreboard, setScoreboard] = useState<ScoreboardData | null>(null);
   const [settings, setSettings] = useState<AppSettingsMap>(DEFAULT_APP_SETTINGS);
@@ -23,12 +26,33 @@ export default function Overlay1x1Page() {
 
   const prevCommRef = useRef<string>("");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inFlightRef = useRef<boolean>(false);
+
+  const applyScoreboard = useCallback((mJson: ScoreboardData) => {
+    setScoreboard(mJson);
+
+    const feat = mJson.lineups.find((l) => l.is_featured_obs);
+    const signature = feat
+      ? `${feat.player_id}:${feat.avg_score}:${feat.votes_count}`
+      : "";
+    if (
+      signature &&
+      prevCommRef.current &&
+      prevCommRef.current !== signature
+    ) {
+      setPopCommunity(true);
+      setTimeout(() => setPopCommunity(false), 450);
+    }
+    prevCommRef.current = signature;
+  }, []);
 
   const loadData = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     try {
       const [sRes, mRes] = await Promise.all([
-        fetch("/api/settings", { cache: "no-store" }),
-        fetch("/api/1x1/active", { cache: "no-store" }),
+        fetch("/api/settings?live=1", { cache: "no-store" }),
+        fetch("/api/1x1/active?live=1", { cache: "no-store" }),
       ]);
       if (sRes.ok) {
         const sJson = (await sRes.json()) as { settings?: AppSettingsMap };
@@ -36,42 +60,53 @@ export default function Overlay1x1Page() {
       }
       if (mRes.ok) {
         const mJson = (await mRes.json()) as ScoreboardData;
-        setScoreboard(mJson);
-
-        const feat = mJson.lineups.find((l) => l.is_featured_obs);
-        const signature = feat
-          ? `${feat.player_id}:${feat.avg_score}:${feat.votes_count}`
-          : "";
-        if (
-          signature &&
-          prevCommRef.current &&
-          prevCommRef.current !== signature
-        ) {
-          setPopCommunity(true);
-          setTimeout(() => setPopCommunity(false), 450);
-        }
-        prevCommRef.current = signature;
+        applyScoreboard(mJson);
       }
     } catch {
       // mantener estado previo
+    } finally {
+      inFlightRef.current = false;
     }
-  }, []);
+  }, [applyScoreboard]);
 
   useEffect(() => {
     void loadData();
-    const sb = getSupabaseBrowser();
-    if (!sb) return;
 
-    const scheduleReload = () => {
+    // Resguardo rápido cada 2s (con ?live=1 sin caché CDN) incluso si el WebSocket se suspende en OBS
+    const pollInterval = setInterval(() => {
+      void loadData();
+    }, FALLBACK_POLL_MS);
+
+    const onOnline = () => {
+      void loadData();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void loadData();
+      }
+    };
+    window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    const sb = getSupabaseBrowser();
+    if (!sb) {
+      return () => {
+        clearInterval(pollInterval);
+        window.removeEventListener("online", onOnline);
+        document.removeEventListener("visibilitychange", onVisibility);
+      };
+    }
+
+    const scheduleRatingsReload = () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
       debounceRef.current = setTimeout(() => {
         void loadData();
-      }, 300);
+      }, RATINGS_DEBOUNCE_MS);
     };
 
     let active = true;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    let currentChannel: ReturnType<NonNullable<typeof sb>["channel"]> | null = null;
+    let currentChannel: ReturnType<typeof sb.channel> | null = null;
 
     const subscribe = () => {
       if (!active) return;
@@ -82,24 +117,41 @@ export default function Overlay1x1Page() {
       const ch = sb
         .channel("sx-overlay-1x1")
         .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "match_lineups" },
-          scheduleReload
-        )
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "player_ratings" },
-          scheduleReload
+          "broadcast",
+          { event: "scoreboard_update" },
+          (msg: { payload?: { scoreboard?: ScoreboardData } }) => {
+            const pushed = msg?.payload?.scoreboard;
+            if (pushed && Array.isArray(pushed.lineups)) {
+              applyScoreboard(pushed);
+            } else {
+              void loadData();
+            }
+          }
         )
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "matches" },
-          scheduleReload
+          () => void loadData()
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "match_lineups" },
+          () => void loadData()
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "players" },
+          () => void loadData()
         )
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "app_settings" },
-          scheduleReload
+          () => void loadData()
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "player_ratings" },
+          scheduleRatingsReload
         )
         .subscribe((status) => {
           if (
@@ -114,7 +166,7 @@ export default function Overlay1x1Page() {
                 void loadData();
                 subscribe();
               }
-            }, 3000);
+            }, 2000);
           }
         });
       currentChannel = ch;
@@ -122,16 +174,10 @@ export default function Overlay1x1Page() {
 
     subscribe();
 
-    const onOnline = () => {
-      void loadData();
+    const onOnlineReconnect = () => {
       subscribe();
     };
-    window.addEventListener("online", onOnline);
-
-    // Resguardo ligero de 10s ante microcortes de WebSocket en OBS
-    const pollInterval = setInterval(() => {
-      void loadData();
-    }, 10_000);
+    window.addEventListener("online", onOnlineReconnect);
 
     return () => {
       active = false;
@@ -139,9 +185,11 @@ export default function Overlay1x1Page() {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (debounceRef.current) clearTimeout(debounceRef.current);
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("online", onOnlineReconnect);
+      document.removeEventListener("visibilitychange", onVisibility);
       if (currentChannel) void sb.removeChannel(currentChannel);
     };
-  }, [loadData]);
+  }, [applyScoreboard, loadData]);
 
   const featured: LineupWithStats | null =
     scoreboard?.lineups.find((l) => l.is_featured_obs) ?? null;

@@ -15,7 +15,7 @@ export default function SiteLayout({
             <strong className="text-[#F5B800] font-semibold">SX En Vivo</strong>{" "}
             · Comunidad de Sangrexeneize (@sangrexeneize)
           </span>
-          <span>Boca Juniors · Costo $0 MVP · Stream interactivo</span>
+          <span>Boca Juniors · Segunda pantalla en vivo · Stream interactivo</span>
         </div>
       </footer>
     </div>

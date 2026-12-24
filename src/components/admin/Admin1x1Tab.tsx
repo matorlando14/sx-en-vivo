@@ -15,6 +15,7 @@ import { CreateMatchModal } from "@/components/admin/CreateMatchModal";
 import { ViralCardGenerator } from "@/components/admin/ViralCardGenerator";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import {
+  computeTeamAverages,
   formatScore,
   getDiffBadge,
   getScoreColorClasses,
@@ -130,8 +131,13 @@ export function Admin1x1Tab({ settings }: Admin1x1TabProps) {
 
   const sendAction = async (
     key: string,
-    payload: Record<string, unknown>
+    payload: Record<string, unknown>,
+    optimisticUpdate?: (prev: Admin1x1Data) => Admin1x1Data
   ) => {
+    const snapshot = optimisticUpdate ? data : null;
+    if (optimisticUpdate) {
+      setData((prev) => (prev ? optimisticUpdate(prev) : prev));
+    }
     setBusyKey(key);
     try {
       const res = await fetch("/api/admin/1x1", {
@@ -142,7 +148,11 @@ export function Admin1x1Tab({ settings }: Admin1x1TabProps) {
       const json = (await res.json()) as {
         scoreboard?: ScoreboardData | null;
       };
-      if (res.ok && json.scoreboard) {
+      if (!res.ok) {
+        if (snapshot) setData(snapshot);
+        return;
+      }
+      if (json.scoreboard) {
         setData((prev) =>
           prev
             ? {
@@ -159,6 +169,8 @@ export function Admin1x1Tab({ settings }: Admin1x1TabProps) {
             : prev
         );
       }
+    } catch {
+      if (snapshot) setData(snapshot);
     } finally {
       setBusyKey("");
     }
@@ -209,21 +221,57 @@ export function Admin1x1Tab({ settings }: Admin1x1TabProps) {
 
   const setSangreNote = (player: LineupWithStats, val: number | null) => {
     if (!activeMatch) return;
-    void sendAction(`score-${player.player_id}`, {
-      action: "set_sangre_score",
-      matchId: activeMatch.id,
-      playerId: player.player_id,
-      score: val,
-    });
+    void sendAction(
+      `score-${player.player_id}`,
+      {
+        action: "set_sangre_score",
+        matchId: activeMatch.id,
+        playerId: player.player_id,
+        score: val,
+      },
+      (prev) => {
+        if (!prev.active_scoreboard) return prev;
+        const nextLineups = prev.active_scoreboard.lineups.map((l) =>
+          l.player_id === player.player_id ? { ...l, sangre_score: val } : l
+        );
+        const { sangreAvg } = computeTeamAverages(nextLineups);
+        return {
+          ...prev,
+          active_scoreboard: {
+            ...prev.active_scoreboard,
+            lineups: nextLineups,
+            team_avg_sangre: sangreAvg,
+          },
+        };
+      }
+    );
   };
 
   const toggleFeaturedObs = (player: LineupWithStats) => {
     if (!activeMatch) return;
-    void sendAction(`obs-${player.player_id}`, {
-      action: "set_featured_obs",
-      matchId: activeMatch.id,
-      playerId: player.is_featured_obs ? null : player.player_id,
-    });
+    const nextFeaturedId = player.is_featured_obs ? null : player.player_id;
+    void sendAction(
+      `obs-${player.player_id}`,
+      {
+        action: "set_featured_obs",
+        matchId: activeMatch.id,
+        playerId: nextFeaturedId,
+      },
+      (prev) => {
+        if (!prev.active_scoreboard) return prev;
+        return {
+          ...prev,
+          active_scoreboard: {
+            ...prev.active_scoreboard,
+            lineups: prev.active_scoreboard.lineups.map((l) => ({
+              ...l,
+              is_featured_obs:
+                nextFeaturedId !== null && l.player_id === nextFeaturedId,
+            })),
+          },
+        };
+      }
+    );
   };
 
   return (

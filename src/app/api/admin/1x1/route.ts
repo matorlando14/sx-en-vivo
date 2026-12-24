@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isAdminAuthenticated } from "@/lib/auth";
 import type { Match, Player } from "@/types/database";
 import { buildScoreboardForMatch } from "@/lib/scoreboard-server";
+import type { ScoreboardData } from "@/types/database";
 import {
   extractErrorMessage,
   getSupabaseAdmin,
@@ -12,6 +13,24 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+async function notifyOverlay1x1(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  scoreboard: ScoreboardData | null
+): Promise<void> {
+  if (!scoreboard?.match?.is_active) return;
+  try {
+    const channel = supabase.channel("sx-overlay-1x1");
+    await channel.send({
+      type: "broadcast",
+      event: "scoreboard_update",
+      payload: { scoreboard },
+    });
+    await supabase.removeChannel(channel);
+  } catch {
+    // /overlay/1x1 también tiene postgres_changes + polling de 2s con ?live=1
+  }
+}
 
 const halfStepScore = z
   .number()
@@ -229,6 +248,7 @@ export async function POST(req: Request) {
       }
 
       const scoreboard = await buildScoreboardForMatch(supabase, match);
+      await notifyOverlay1x1(supabase, scoreboard);
       return NextResponse.json({ ok: true, match, scoreboard }, { status: 201 });
     }
 
@@ -257,34 +277,46 @@ export async function POST(req: Request) {
 
       if (updErr) throw updErr;
       const scoreboard = await buildScoreboardForMatch(supabase, updated as Match);
+      await notifyOverlay1x1(supabase, scoreboard);
       return NextResponse.json({ ok: true, match: updated, scoreboard });
     }
 
     if (payload.action === "set_sangre_score") {
-      const { error: updErr } = await supabase
-        .from("match_lineups")
-        .update({ sangre_score: payload.score })
-        .eq("match_id", payload.matchId)
-        .eq("player_id", payload.playerId);
+      const [{ error: updErr }, { data: m }] = await Promise.all([
+        supabase
+          .from("match_lineups")
+          .update({ sangre_score: payload.score })
+          .eq("match_id", payload.matchId)
+          .eq("player_id", payload.playerId),
+        supabase
+          .from("matches")
+          .select("*")
+          .eq("id", payload.matchId)
+          .single(),
+      ]);
 
       if (updErr) throw updErr;
 
-      const { data: m } = await supabase
-        .from("matches")
-        .select("*")
-        .eq("id", payload.matchId)
-        .single();
       const scoreboard = m
         ? await buildScoreboardForMatch(supabase, m as Match)
         : null;
+      await notifyOverlay1x1(supabase, scoreboard);
       return NextResponse.json({ ok: true, scoreboard });
     }
 
     if (payload.action === "set_featured_obs") {
-      const { error: resetErr } = await supabase
-        .from("match_lineups")
-        .update({ is_featured_obs: false })
-        .eq("match_id", payload.matchId);
+      const [{ error: resetErr }, { data: m }] = await Promise.all([
+        supabase
+          .from("match_lineups")
+          .update({ is_featured_obs: false })
+          .eq("match_id", payload.matchId)
+          .eq("is_featured_obs", true),
+        supabase
+          .from("matches")
+          .select("*")
+          .eq("id", payload.matchId)
+          .single(),
+      ]);
 
       if (resetErr) throw resetErr;
 
@@ -298,14 +330,10 @@ export async function POST(req: Request) {
         if (setErr) throw setErr;
       }
 
-      const { data: m } = await supabase
-        .from("matches")
-        .select("*")
-        .eq("id", payload.matchId)
-        .single();
       const scoreboard = m
         ? await buildScoreboardForMatch(supabase, m as Match)
         : null;
+      await notifyOverlay1x1(supabase, scoreboard);
       return NextResponse.json({ ok: true, scoreboard });
     }
 
@@ -316,22 +344,25 @@ export async function POST(req: Request) {
       if (payload.red_card !== undefined) updates.red_card = payload.red_card;
       if (payload.minute_in !== undefined) updates.minute_in = payload.minute_in;
 
-      const { error: updErr } = await supabase
-        .from("match_lineups")
-        .update(updates)
-        .eq("match_id", payload.matchId)
-        .eq("player_id", payload.playerId);
+      const [{ error: updErr }, { data: m }] = await Promise.all([
+        supabase
+          .from("match_lineups")
+          .update(updates)
+          .eq("match_id", payload.matchId)
+          .eq("player_id", payload.playerId),
+        supabase
+          .from("matches")
+          .select("*")
+          .eq("id", payload.matchId)
+          .single(),
+      ]);
 
       if (updErr) throw updErr;
 
-      const { data: m } = await supabase
-        .from("matches")
-        .select("*")
-        .eq("id", payload.matchId)
-        .single();
       const scoreboard = m
         ? await buildScoreboardForMatch(supabase, m as Match)
         : null;
+      await notifyOverlay1x1(supabase, scoreboard);
       return NextResponse.json({ ok: true, scoreboard });
     }
 

@@ -71,8 +71,8 @@ export function ViralCardGenerator({
             Placa viral 1×1 (PNG client-side)
           </h3>
           <p className="text-xs text-[#94A3B8]">
-            Se genera directo en tu navegador con <code>html-to-image</code> ($0
-            de servidor).
+            Se genera al instante directo desde tu navegador en alta definición,
+            lista para redes y YouTube.
           </p>
         </div>
 

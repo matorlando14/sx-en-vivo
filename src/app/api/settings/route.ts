@@ -14,8 +14,15 @@ export const dynamic = "force-dynamic";
 const PUBLIC_CACHE_HEADERS = {
   "Cache-Control": "public, s-maxage=5, stale-while-revalidate=15",
 };
+const NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store, no-cache, must-revalidate",
+  "CDN-Cache-Control": "no-store",
+  "Vercel-CDN-Cache-Control": "no-store",
+};
 
-export async function GET() {
+export async function GET(req: Request) {
+  const isLiveBypass = new URL(req.url).searchParams.get("live") === "1";
+  const responseHeaders = isLiveBypass ? NO_STORE_HEADERS : PUBLIC_CACHE_HEADERS;
   if (!isSupabaseServerConfigured()) {
     return NextResponse.json({
       configured: false,
@@ -51,7 +58,7 @@ export async function GET() {
         configured: true,
         settings: parseAppSettings(data),
       },
-      { headers: PUBLIC_CACHE_HEADERS }
+      { headers: responseHeaders }
     );
   } catch (err) {
     const msg = extractErrorMessage(err, "Error inesperado.");
