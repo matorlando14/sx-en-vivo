@@ -17,12 +17,16 @@ export interface TranscriptSegment {
   text: string;
 }
 
+export type QrTargetPath = "/" | "/linea" | "/1x1";
+
 export interface AppSettingsMap {
   active_stream_title: string;
   active_topic: string;
   sponsor_name: string;
   sponsor_logo_url: string;
   linea_open: boolean;
+  obs_qr_active: boolean;
+  obs_qr_path: QrTargetPath;
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettingsMap = {
@@ -31,6 +35,8 @@ export const DEFAULT_APP_SETTINGS: AppSettingsMap = {
   sponsor_name: "",
   sponsor_logo_url: "",
   linea_open: true,
+  obs_qr_active: false,
+  obs_qr_path: "/linea",
 };
 
 export interface VoiceMessage {

@@ -26,6 +26,14 @@ export function parseAppSettings(rows: RawSettingRow[] | null | undefined): AppS
       case "linea_open":
         if (typeof row.value === "boolean") result.linea_open = row.value;
         break;
+      case "obs_qr_active":
+        if (typeof row.value === "boolean") result.obs_qr_active = row.value;
+        break;
+      case "obs_qr_path":
+        if (row.value === "/" || row.value === "/linea" || row.value === "/1x1") {
+          result.obs_qr_path = row.value;
+        }
+        break;
       default:
         break;
     }

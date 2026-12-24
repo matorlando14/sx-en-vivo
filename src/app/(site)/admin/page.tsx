@@ -87,10 +87,18 @@ export default function AdminPage() {
           <button
             type="button"
             onClick={() => setQrOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#F5B800]/50 bg-[#0D1F3C] px-3.5 py-2 text-xs font-bold text-[#F5B800] hover:bg-[#F5B800] hover:text-[#071327] cursor-pointer"
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+              settings.obs_qr_active
+                ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                : "border-[#F5B800]/50 bg-[#0D1F3C] text-[#F5B800] hover:bg-[#F5B800] hover:text-[#071327]"
+            }`}
           >
-            <QrCode className="h-4 w-4" />
-            QR en pantalla
+            {settings.obs_qr_active ? (
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+            ) : (
+              <QrCode className="h-4 w-4" />
+            )}
+            {settings.obs_qr_active ? "QR en OBS" : "QR en pantalla"}
           </button>
           <button
             type="button"
@@ -136,7 +144,14 @@ export default function AdminPage() {
         <AdminObsTab settings={settings} onSettingsUpdated={setSettings} />
       )}
 
-      <QrModal open={qrOpen} onClose={() => setQrOpen(false)} initialPath="/linea" />
+      <QrModal
+        open={qrOpen}
+        onClose={() => setQrOpen(false)}
+        initialPath="/linea"
+        obsQrActive={settings.obs_qr_active}
+        obsQrPath={settings.obs_qr_path}
+        onSettingsUpdated={setSettings}
+      />
     </div>
   );
 }

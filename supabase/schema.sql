@@ -20,7 +20,9 @@ INSERT INTO public.app_settings (key, value) VALUES
   ('active_topic', '"Mercado de pases y refuerzos para Boca 2027"'::jsonb),
   ('sponsor_name', '""'::jsonb),
   ('sponsor_logo_url', '""'::jsonb),
-  ('linea_open', 'true'::jsonb)
+  ('linea_open', 'true'::jsonb),
+  ('obs_qr_active', 'false'::jsonb),
+  ('obs_qr_path', '"/linea"'::jsonb)
 ON CONFLICT (key) DO NOTHING;
 
 -- ----------------------------------------------------------------------------

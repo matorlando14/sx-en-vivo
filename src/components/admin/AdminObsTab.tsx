@@ -45,6 +45,13 @@ export function AdminObsTab({ settings, onSettingsUpdated }: AdminObsTabProps) {
       desc: "Tarjeta televisiva azul y oro con Nota Sangre vs. Promedio Comunidad en vivo y contador de votantes.",
       note: "Solo aparece cuando marcás 'Mostrar en OBS' en un jugador.",
     },
+    {
+      key: "qr",
+      title: "Overlay — Código QR en Vivo",
+      url: `${origin}/overlay/qr`,
+      desc: "Tarjeta flotante azul y oro en la esquina superior derecha para proyectar el QR de Hub SX, Línea Bostera o 1×1 sin tapar los otros overlays.",
+      note: "Controlalo en tiempo real desde el botón 'QR en pantalla' arriba en la cabina.",
+    },
   ];
 
   const handleCopy = async (key: string, url: string) => {
@@ -90,7 +97,7 @@ export function AdminObsTab({ settings, onSettingsUpdated }: AdminObsTabProps) {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
         {overlays.map((ov) => (
           <div
             key={ov.key}

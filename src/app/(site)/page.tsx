@@ -5,14 +5,12 @@ import Link from "next/link";
 import {
   ArrowRight,
   Mic,
-  QrCode,
   Radio,
   ShieldCheck,
   Star,
   Users,
 } from "lucide-react";
 import { SxLogo } from "@/components/SxLogo";
-import { QrModal } from "@/components/QrModal";
 import { DEFAULT_APP_SETTINGS, type AppSettingsMap, type Match } from "@/types/database";
 import { formatScore } from "@/lib/scores";
 
@@ -23,7 +21,6 @@ export default function HomeHubPage() {
   const [activeMatch, setActiveMatch] = useState<Match | null>(null);
   const [teamAvgCommunity, setTeamAvgCommunity] = useState<number | null>(null);
   const [uniqueVoters, setUniqueVoters] = useState<number>(0);
-  const [qrOpen, setQrOpen] = useState(false);
 
   const loadHub = async () => {
     try {
@@ -100,16 +97,8 @@ export default function HomeHubPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setQrOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#F5B800]/60 bg-[#071327] px-4 py-2.5 text-sm font-semibold text-[#F5B800] hover:bg-[#F5B800] hover:text-[#071327] transition-colors cursor-pointer"
-            >
-              <QrCode className="h-4 w-4" />
-              Proyectar QR en pantalla
-            </button>
-            {settings.sponsor_name ? (
+          {settings.sponsor_name ? (
+            <div className="flex flex-wrap items-center gap-3">
               <div className="inline-flex items-center gap-2 rounded-xl border border-[#1E3A5F] bg-[#071327]/70 px-3.5 py-2 text-xs text-[#94A3B8]">
                 <span>Presenta</span>
                 {settings.sponsor_logo_url ? (
@@ -122,8 +111,8 @@ export default function HomeHubPage() {
                 ) : null}
                 <strong className="text-[#F8FAFC]">{settings.sponsor_name}</strong>
               </div>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -245,8 +234,6 @@ export default function HomeHubPage() {
           </div>
         </Link>
       </section>
-
-      <QrModal open={qrOpen} onClose={() => setQrOpen(false)} initialPath="/" />
     </div>
   );
 }
