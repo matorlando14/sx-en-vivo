@@ -1,0 +1,39 @@
+# Dependencias y build Next.js
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Variables de entorno locales (nunca subir secretos)
+.env
+.env.local
+.env.*.local
+
+# Logs y OS
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Material pesado de investigacion local
+videos/
+transcripciones/
+analisis_por_video/
+scripts/
+repo github/
+contras.txt
+*.mp4
+
+# Notas de investigacion local
+ANALISIS_OPORTUNIDADES.md
+analisis_youtube.md
+citas_verificadas.txt
+conteos_transcripciones.json
+inventario_videos.json
+mapeo_videos.json
+tabla_31_videos.json
+youtube_catalogo.json
+youtube_fechas_recientes.json
+REPORTE_NOCTURNO.md

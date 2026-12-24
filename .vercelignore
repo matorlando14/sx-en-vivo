@@ -1,0 +1,18 @@
+# Excluir material pesado de investigacion en deploys a Vercel
+videos/
+transcripciones/
+analisis_por_video/
+scripts/
+repo github/
+supabase/
+contras.txt
+*.mp4
+ANALISIS_OPORTUNIDADES.md
+analisis_youtube.md
+citas_verificadas.txt
+conteos_transcripciones.json
+inventario_videos.json
+mapeo_videos.json
+tabla_31_videos.json
+youtube_catalogo.json
+youtube_fechas_recientes.json
