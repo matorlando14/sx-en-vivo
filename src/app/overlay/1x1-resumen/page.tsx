@@ -216,18 +216,20 @@ export default function Overlay1x1ResumenPage() {
 
   return (
     <div className="pointer-events-none fixed inset-0 flex items-center justify-center p-6">
-      <div
-        className={`origin-center scale-100 lg:scale-125 xl:scale-[1.45] 2xl:scale-[1.55] drop-shadow-[0_28px_80px_rgba(0,0,0,0.75)] transition-all duration-[380ms] ease-out ${
-          visible
-            ? "opacity-100 scale-100 translate-y-0"
-            : "opacity-0 scale-95 translate-y-4"
-        }`}
-      >
-        <SummaryCard1x1
-          scoreboard={scoreboard}
-          settings={settings}
-          aspect="16:9"
-        />
+      <div className="origin-center scale-100 lg:scale-125 xl:scale-[1.45] 2xl:scale-[1.55]">
+        <div
+          className={`origin-center drop-shadow-[0_28px_80px_rgba(0,0,0,0.75)] transition-all duration-[380ms] ease-out ${
+            visible
+              ? "opacity-100 scale-100 translate-y-0"
+              : "opacity-0 scale-95 translate-y-4"
+          }`}
+        >
+          <SummaryCard1x1
+            scoreboard={scoreboard}
+            settings={settings}
+            aspect="16:9"
+          />
+        </div>
       </div>
     </div>
   );

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isAdminAuthenticated } from "@/lib/auth";
 import type { Match, Player } from "@/types/database";
 import { buildScoreboardForMatch } from "@/lib/scoreboard-server";
+import { broadcastOverlay1x1Update } from "@/lib/obs-broadcast";
 import type { ScoreboardData } from "@/types/database";
 import {
   extractErrorMessage,
@@ -19,17 +20,7 @@ async function notifyOverlay1x1(
   scoreboard: ScoreboardData | null
 ): Promise<void> {
   if (!scoreboard?.match?.is_active) return;
-  try {
-    const channel = supabase.channel("sx-overlay-1x1");
-    await channel.send({
-      type: "broadcast",
-      event: "scoreboard_update",
-      payload: { scoreboard },
-    });
-    await supabase.removeChannel(channel);
-  } catch {
-    // /overlay/1x1 también tiene postgres_changes + polling de 2s con ?live=1
-  }
+  await broadcastOverlay1x1Update(supabase, scoreboard);
 }
 
 const halfStepScore = z

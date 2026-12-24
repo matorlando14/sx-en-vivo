@@ -14,6 +14,14 @@ interface MockState {
   removedStoragePaths: string[];
   deletedCleanupIds: string[];
   cleanupRows: Array<{ id: string; storage_path: string }>;
+  upsertedSettingsRows: Array<Record<string, unknown>>;
+  clearedFeaturedObs: boolean;
+  airedOnAirVoice: boolean;
+  matchExists: boolean;
+  deletedMatchId: string | null;
+  playerInsertConflict: boolean;
+  broadcastEvents: Array<{ channel: string; event: string }>;
+  lastInsertedPlayer: Record<string, unknown> | null;
 }
 
 const MATCH_ID = "11111111-1111-4111-8111-111111111111";
@@ -33,6 +41,14 @@ const state: MockState = {
   removedStoragePaths: [],
   deletedCleanupIds: [],
   cleanupRows: [],
+  upsertedSettingsRows: [],
+  clearedFeaturedObs: false,
+  airedOnAirVoice: false,
+  matchExists: true,
+  deletedMatchId: null,
+  playerInsertConflict: false,
+  broadcastEvents: [],
+  lastInsertedPlayer: null,
 };
 
 function makeFakeSupabase() {
@@ -71,8 +87,14 @@ function makeFakeSupabase() {
       }
       return Promise.resolve({ data: null, error: null });
     },
-    channel: () => ({
-      send: () => Promise.resolve("ok"),
+    channel: (name: string) => ({
+      send: (msg: { event?: string }) => {
+        state.broadcastEvents.push({
+          channel: name,
+          event: msg.event ?? "",
+        });
+        return Promise.resolve("ok");
+      },
     }),
     removeChannel: () => Promise.resolve("ok"),
     storage: {
@@ -100,6 +122,10 @@ function makeFakeSupabase() {
     from: (table: string) => {
       if (table === "app_settings") {
         return {
+          upsert: (rows: Array<Record<string, unknown>>) => {
+            state.upsertedSettingsRows = rows;
+            return Promise.resolve({ error: null });
+          },
           select: () => ({
             eq: () => ({
               maybeSingle: () =>
@@ -108,14 +134,28 @@ function makeFakeSupabase() {
                   error: null,
                 }),
             }),
-            then: (resolve: (val: unknown) => void) =>
-              resolve({
-                data: [
-                  { key: "active_stream_title", value: "SX Test" },
-                  { key: "linea_open", value: state.lineaOpen },
-                ],
-                error: null,
-              }),
+            then: (resolve: (val: unknown) => void) => {
+              const base = [
+                { key: "active_stream_title", value: "SX Test" },
+                { key: "linea_open", value: state.lineaOpen },
+              ];
+              const merged = [...base];
+              for (const row of state.upsertedSettingsRows) {
+                const idx = merged.findIndex((r) => r.key === row.key);
+                if (idx >= 0) {
+                  merged[idx] = {
+                    key: String(row.key),
+                    value: Boolean(row.value),
+                  };
+                } else {
+                  merged.push({
+                    key: String(row.key),
+                    value: Boolean(row.value),
+                  });
+                }
+              }
+              resolve({ data: merged, error: null });
+            },
           }),
         };
       }
@@ -137,9 +177,15 @@ function makeFakeSupabase() {
               if (col === "id") {
                 return {
                   maybeSingle: () =>
-                    Promise.resolve({ data: matchObj, error: null }),
+                    Promise.resolve({
+                      data: state.matchExists ? matchObj : null,
+                      error: null,
+                    }),
                   then: (resolve: (val: unknown) => void) =>
-                    resolve({ data: [matchObj], error: null }),
+                    resolve({
+                      data: state.matchExists ? [matchObj] : [],
+                      error: null,
+                    }),
                 };
               }
               return {
@@ -153,6 +199,71 @@ function makeFakeSupabase() {
             order: () => ({
               order: () => ({
                 limit: () => Promise.resolve({ data: [matchObj], error: null }),
+              }),
+            }),
+          }),
+          delete: () => ({
+            eq: (_col: string, id: string) => {
+              state.deletedMatchId = id;
+              return Promise.resolve({ error: null });
+            },
+          }),
+        };
+      }
+
+      if (table === "players") {
+        const basePlayer = {
+          id: PLAYER_1,
+          name: "Álvaro Montero",
+          short_name: "Montero",
+          number: 1,
+          position: "ARQ",
+          category: "Primera",
+          photo_url: null,
+          active: true,
+        };
+        return {
+          insert: (row: Record<string, unknown>) => {
+            state.lastInsertedPlayer = row;
+            return {
+              select: () => ({
+                single: () => {
+                  if (state.playerInsertConflict) {
+                    return Promise.resolve({
+                      data: null,
+                      error: { code: "23505", message: "duplicate key" },
+                    });
+                  }
+                  return Promise.resolve({
+                    data: { id: "player-new", ...row },
+                    error: null,
+                  });
+                },
+              }),
+            };
+          },
+          select: () => ({
+            ilike: () => ({
+              maybeSingle: () =>
+                Promise.resolve({
+                  data: basePlayer,
+                  error: null,
+                }),
+            }),
+            eq: () => ({
+              order: () => ({
+                order: () => ({
+                  order: () =>
+                    Promise.resolve({
+                      data: [
+                        basePlayer,
+                        ...(state.lastInsertedPlayer && !state.playerInsertConflict
+                          ? [{ id: "player-new", ...state.lastInsertedPlayer }]
+                          : []),
+                      ],
+                      error: null,
+                    }),
+                }),
               }),
             }),
           }),
@@ -207,6 +318,14 @@ function makeFakeSupabase() {
           },
         ];
         return {
+          update: (payload: Record<string, unknown>) => ({
+            eq: () => {
+              if (payload.is_featured_obs === false) {
+                state.clearedFeaturedObs = true;
+              }
+              return Promise.resolve({ error: null });
+            },
+          }),
           select: () => ({
             eq: () => ({
               order: () => Promise.resolve({ data: rows, error: null }),
@@ -289,6 +408,14 @@ function makeFakeSupabase() {
               }),
             };
           },
+          update: (payload: Record<string, unknown>) => ({
+            eq: (_col: string, val: unknown) => {
+              if (payload.status === "aired" && val === "on_air") {
+                state.airedOnAirVoice = true;
+              }
+              return Promise.resolve({ error: null });
+            },
+          }),
           delete: () => ({
             in: (_col: string, ids: string[]) => {
               state.deletedCleanupIds.push(...ids);
@@ -344,6 +471,10 @@ import { GET as getActive1x1 } from "@/app/api/1x1/active/route";
 import { POST as postVote } from "@/app/api/1x1/vote/route";
 import { POST as postUpload } from "@/app/api/linea/upload/route";
 import { POST as postCleanup } from "@/app/api/admin/linea/cleanup/route";
+import { POST as postClearObs } from "@/app/api/admin/obs/clear/route";
+import { PATCH as patchSettings } from "@/app/api/admin/settings/route";
+import { DELETE as deleteMatch } from "@/app/api/admin/matches/[id]/route";
+import { POST as postPlayer } from "@/app/api/admin/players/route";
 
 function makeValidWebmFile(size = 600): File {
   const bytes = new Uint8Array(size);
@@ -387,6 +518,14 @@ describe("API routes (caché CDN, resiliencia, flood control y concurrencia)", (
     state.removedStoragePaths = [];
     state.deletedCleanupIds = [];
     state.cleanupRows = [];
+    state.upsertedSettingsRows = [];
+    state.clearedFeaturedObs = false;
+    state.airedOnAirVoice = false;
+    state.matchExists = true;
+    state.deletedMatchId = null;
+    state.playerInsertConflict = false;
+    state.broadcastEvents = [];
+    state.lastInsertedPlayer = null;
   });
 
   it("aplica Cache-Control público en /api/settings y /api/1x1/active, y no-store con deviceId o live=1", async () => {
@@ -563,5 +702,143 @@ describe("API routes (caché CDN, resiliencia, flood control y concurrencia)", (
       "2026-12-01/b.webm",
     ]);
     expect(state.deletedCleanupIds).toEqual(["old-1", "old-2"]);
+  });
+
+  it("apaga todos los overlays desde /api/admin/obs/clear y auto-oculta el 1×1 al activar resumen", async () => {
+    const unauthClear = await postClearObs();
+    expect(unauthClear.status).toBe(401);
+
+    state.adminAuthenticated = true;
+    const clearRes = await postClearObs();
+    expect(clearRes.status).toBe(200);
+    const clearJson = (await clearRes.json()) as {
+      ok: boolean;
+      settings: { obs_qr_active: boolean; obs_1x1_summary_active: boolean };
+    };
+    expect(clearJson.ok).toBe(true);
+    expect(clearJson.settings.obs_qr_active).toBe(false);
+    expect(clearJson.settings.obs_1x1_summary_active).toBe(false);
+    expect(state.clearedFeaturedObs).toBe(true);
+    expect(state.airedOnAirVoice).toBe(true);
+    expect(state.broadcastEvents).toEqual(
+      expect.arrayContaining([
+        { channel: "sx-overlay-1x1", event: "scoreboard_update" },
+        { channel: "sx-overlay-linea", event: "force_stop" },
+      ])
+    );
+
+    // PATCH settings con obs_1x1_summary_active: true también auto-oculta tarjeta individual
+    state.clearedFeaturedObs = false;
+    state.broadcastEvents = [];
+    const patchRes = await patchSettings(
+      new Request("http://localhost:3000/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ obs_1x1_summary_active: true }),
+      })
+    );
+    expect(patchRes.status).toBe(200);
+    expect(state.clearedFeaturedObs).toBe(true);
+    expect(state.broadcastEvents).toContainEqual({
+      channel: "sx-overlay-1x1",
+      event: "scoreboard_update",
+    });
+  });
+
+  it("elimina partidos desde DELETE /api/admin/matches/[id] con auth y validación UUID", async () => {
+    const ctxValid = { params: Promise.resolve({ id: MATCH_ID }) };
+    const unauth = await deleteMatch(
+      new Request(`http://localhost:3000/api/admin/matches/${MATCH_ID}`, {
+        method: "DELETE",
+      }),
+      ctxValid
+    );
+    expect(unauth.status).toBe(401);
+
+    state.adminAuthenticated = true;
+    const badId = await deleteMatch(
+      new Request("http://localhost:3000/api/admin/matches/no-es-uuid", {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ id: "no-es-uuid" }) }
+    );
+    expect(badId.status).toBe(400);
+
+    state.matchExists = false;
+    const notFound = await deleteMatch(
+      new Request(`http://localhost:3000/api/admin/matches/${MATCH_ID}`, {
+        method: "DELETE",
+      }),
+      ctxValid
+    );
+    expect(notFound.status).toBe(404);
+
+    state.matchExists = true;
+    const okRes = await deleteMatch(
+      new Request(`http://localhost:3000/api/admin/matches/${MATCH_ID}`, {
+        method: "DELETE",
+      }),
+      ctxValid
+    );
+    expect(okRes.status).toBe(200);
+    expect(state.deletedMatchId).toBe(MATCH_ID);
+    expect(state.broadcastEvents).toContainEqual({
+      channel: "sx-overlay-1x1",
+      event: "scoreboard_update",
+    });
+  });
+
+  it("crea jugadores rápidos en POST /api/admin/players y maneja duplicados", async () => {
+    const unauth = await postPlayer(
+      new Request("http://localhost:3000/api/admin/players", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Lautaro Di Lollo", position: "DEF" }),
+      })
+    );
+    expect(unauth.status).toBe(401);
+
+    state.adminAuthenticated = true;
+    const invalid = await postPlayer(
+      new Request("http://localhost:3000/api/admin/players", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "X", position: "DEF" }),
+      })
+    );
+    expect(invalid.status).toBe(400);
+
+    const created = await postPlayer(
+      new Request("http://localhost:3000/api/admin/players", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Lautaro Di Lollo",
+          number: 40,
+          position: "DEF",
+          category: "Primera",
+        }),
+      })
+    );
+    expect(created.status).toBe(201);
+    const createdJson = (await created.json()) as {
+      ok: boolean;
+      player: { short_name: string; number: number | null; position: string };
+      players: Array<{ id: string }>;
+    };
+    expect(createdJson.ok).toBe(true);
+    expect(createdJson.player.short_name).toBe("Di Lollo");
+    expect(createdJson.player.number).toBe(40);
+    expect(createdJson.players).toHaveLength(2);
+
+    state.playerInsertConflict = true;
+    const dup = await postPlayer(
+      new Request("http://localhost:3000/api/admin/players", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Álvaro Montero", position: "ARQ" }),
+      })
+    );
+    expect(dup.status).toBe(409);
   });
 });

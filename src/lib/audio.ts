@@ -44,7 +44,10 @@ export function extensionFromMime(mimeType: string): string {
 
 export interface NormalizedAudioChain {
   context: AudioContext;
+  gainNode: GainNode;
   analyser: AnalyserNode;
+  setGain: (value: number) => void;
+  resume: () => Promise<void>;
   disconnect: () => void;
 }
 
@@ -57,13 +60,19 @@ function getAudioContextConstructor(): typeof AudioContext | null {
   return win.AudioContext ?? win.webkitAudioContext ?? null;
 }
 
+function clampVoiceGain(value: number): number {
+  if (!Number.isFinite(value)) return 1.45;
+  return Math.min(2.8, Math.max(0.25, value));
+}
+
 /**
- * Conecta un HTMLAudioElement a una cadena Web Audio con normalización dinámica
- * (DynamicsCompressorNode + GainNode + AnalyserNode) para emparejar volúmenes sin ffmpeg.
+ * Conecta un HTMLAudioElement a una cadena Web Audio de normalización vocal:
+ * High-pass -> DynamicsCompressor (nivelador) -> GainNode (makeup) ->
+ * DynamicsCompressor (limitador de picos) -> AnalyserNode -> destination.
  */
 export function attachNormalizedAudioChain(
   audioEl: HTMLAudioElement,
-  targetGain = 1.15
+  targetGain = 1.45
 ): NormalizedAudioChain | null {
   const AudioCtx = getAudioContextConstructor();
   if (!AudioCtx) return null;
@@ -71,40 +80,76 @@ export function attachNormalizedAudioChain(
   try {
     const context = new AudioCtx();
     const source = context.createMediaElementSource(audioEl);
+    const clampedGain = clampVoiceGain(targetGain);
 
-    const compressor = context.createDynamicsCompressor();
-    compressor.threshold.setValueAtTime(-24, context.currentTime);
-    compressor.knee.setValueAtTime(18, context.currentTime);
-    compressor.ratio.setValueAtTime(6, context.currentTime);
-    compressor.attack.setValueAtTime(0.005, context.currentTime);
-    compressor.release.setValueAtTime(0.18, context.currentTime);
+    // 1. Limpia graves y roces de bolsillo antes de comprimir
+    const highpass = context.createBiquadFilter();
+    highpass.type = "highpass";
+    highpass.frequency.setValueAtTime(85, context.currentTime);
+    highpass.Q.setValueAtTime(0.7, context.currentTime);
 
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(targetGain, context.currentTime);
+    // 2. Nivelador de voz (empareja celulares bajos y altos)
+    const leveler = context.createDynamicsCompressor();
+    leveler.threshold.setValueAtTime(-28, context.currentTime);
+    leveler.knee.setValueAtTime(20, context.currentTime);
+    leveler.ratio.setValueAtTime(8, context.currentTime);
+    leveler.attack.setValueAtTime(0.004, context.currentTime);
+    leveler.release.setValueAtTime(0.22, context.currentTime);
+
+    // 3. Ganancia base / makeup ajustable
+    const gainNode = context.createGain();
+    gainNode.gain.setValueAtTime(clampedGain, context.currentTime);
+
+    // 4. Limitador de protección para evitar clipping en OBS
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.setValueAtTime(-2, context.currentTime);
+    limiter.knee.setValueAtTime(0, context.currentTime);
+    limiter.ratio.setValueAtTime(20, context.currentTime);
+    limiter.attack.setValueAtTime(0.001, context.currentTime);
+    limiter.release.setValueAtTime(0.08, context.currentTime);
 
     const analyser = context.createAnalyser();
     analyser.fftSize = 64;
     analyser.smoothingTimeConstant = 0.78;
 
-    source.connect(compressor);
-    compressor.connect(gain);
-    gain.connect(analyser);
+    source.connect(highpass);
+    highpass.connect(leveler);
+    leveler.connect(gainNode);
+    gainNode.connect(limiter);
+    limiter.connect(analyser);
     analyser.connect(context.destination);
 
-    if (context.state === "suspended") {
-      context.resume().catch(() => {
-        /* OBS o políticas autoplay */
-      });
-    }
+    const resume = async () => {
+      if (context.state === "suspended") {
+        try {
+          await context.resume();
+        } catch {
+          /* OBS o políticas autoplay */
+        }
+      }
+    };
+
+    void resume();
 
     return {
       context,
+      gainNode,
       analyser,
+      setGain: (value: number) => {
+        try {
+          gainNode.gain.setValueAtTime(clampVoiceGain(value), context.currentTime);
+        } catch {
+          // contexto ya cerrado
+        }
+      },
+      resume,
       disconnect: () => {
         try {
           source.disconnect();
-          compressor.disconnect();
-          gain.disconnect();
+          highpass.disconnect();
+          leveler.disconnect();
+          gainNode.disconnect();
+          limiter.disconnect();
           analyser.disconnect();
           void context.close();
         } catch {

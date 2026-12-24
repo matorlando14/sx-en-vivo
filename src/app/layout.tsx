@@ -15,10 +15,42 @@ const barlowCondensed = Barlow_Condensed({
   display: "swap",
 });
 
+function resolveSiteUrl(): URL {
+  const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  const fallback = "https://sx-en-vivo.vercel.app";
+  if (!raw) return new URL(fallback);
+  const withProtocol =
+    raw.startsWith("http://") || raw.startsWith("https://")
+      ? raw
+      : `https://${raw}`;
+  try {
+    return new URL(withProtocol);
+  } catch {
+    return new URL(fallback);
+  }
+}
+
+const SITE_TITLE = "SX En Vivo — Sangrexeneize";
+const SITE_DESCRIPTION =
+  "La Línea Bostera · 1×1 en Vivo · Segunda pantalla del stream de Sangrexeneize.";
+
 export const metadata: Metadata = {
-  title: "SX En Vivo — Sangrexeneize",
-  description:
-    "Segunda pantalla interactiva de Sangrexeneize: La Línea Bostera con audios en vivo y 1×1 Post-Partido de Boca Juniors.",
+  metadataBase: resolveSiteUrl(),
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
+  openGraph: {
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    url: "/",
+    siteName: "SX En Vivo",
+    locale: "es_AR",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
 };
 
 export const viewport: Viewport = {

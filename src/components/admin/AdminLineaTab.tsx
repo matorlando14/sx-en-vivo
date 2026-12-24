@@ -30,6 +30,7 @@ import type { AppSettingsMap, VoiceMessage } from "@/types/database";
 interface AdminLineaTabProps {
   settings: AppSettingsMap;
   onSettingsUpdated: (next: AppSettingsMap) => void;
+  resetSignal?: number;
 }
 
 type QueueFilter = "pending" | "approved" | "aired" | "all";
@@ -62,6 +63,7 @@ function playIncomingChime() {
 export function AdminLineaTab({
   settings,
   onSettingsUpdated,
+  resetSignal = 0,
 }: AdminLineaTabProps) {
   const [messages, setMessages] = useState<VoiceMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -214,6 +216,13 @@ export function AdminLineaTab({
       if (sb && currentChannel) void sb.removeChannel(currentChannel);
     };
   }, [loadMessages, stopPreview]);
+
+  useEffect(() => {
+    if (resetSignal > 0) {
+      stopPreview();
+      void loadMessages(false);
+    }
+  }, [resetSignal, loadMessages, stopPreview]);
 
   const handleCleanupOldAudios = async () => {
     if (

@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Trash2,
 } from "lucide-react";
 import { CreateMatchModal } from "@/components/admin/CreateMatchModal";
 import { ViralCardGenerator } from "@/components/admin/ViralCardGenerator";
@@ -30,6 +31,7 @@ import type {
 interface Admin1x1TabProps {
   settings: AppSettingsMap;
   onSettingsUpdated?: (next: AppSettingsMap) => void;
+  resetSignal?: number;
 }
 
 const WHOLE_SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -37,6 +39,7 @@ const WHOLE_SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 export function Admin1x1Tab({
   settings,
   onSettingsUpdated,
+  resetSignal = 0,
 }: Admin1x1TabProps) {
   const [data, setData] = useState<Admin1x1Data | null>(null);
   const [selectedMatchId, setSelectedMatchId] = useState<string>("");
@@ -69,6 +72,10 @@ export function Admin1x1Tab({
         selectedMatchIdRef.current = json.active_scoreboard.match.id;
         setSelectedMatchId(json.active_scoreboard.match.id);
         setScoreDraft(json.active_scoreboard.match.result_score);
+      } else {
+        selectedMatchIdRef.current = "";
+        setSelectedMatchId("");
+        setScoreDraft("");
       }
     } catch {
       setErrorMsg("Error de red al conectar con el servidor.");
@@ -132,6 +139,26 @@ export function Admin1x1Tab({
       if (sb && currentChannel) void sb.removeChannel(currentChannel);
     };
   }, [loadData]);
+
+  useEffect(() => {
+    if (resetSignal > 0) {
+      setData((prev) =>
+        prev?.active_scoreboard
+          ? {
+              ...prev,
+              active_scoreboard: {
+                ...prev.active_scoreboard,
+                lineups: prev.active_scoreboard.lineups.map((l) => ({
+                  ...l,
+                  is_featured_obs: false,
+                })),
+              },
+            }
+          : prev
+      );
+      void loadData(selectedMatchIdRef.current || undefined);
+    }
+  }, [resetSignal, loadData]);
 
   const sendAction = async (
     key: string,
@@ -278,38 +305,95 @@ export function Admin1x1Tab({
     );
   };
 
+  const handleDeleteMatch = async () => {
+    if (!activeMatch) return;
+    const label = `Boca ${activeMatch.result_score} ${activeMatch.opponent} (${activeMatch.match_date})`;
+    if (
+      !window.confirm(
+        `¿Eliminar "${label}" junto con sus convocados y votos? Esta acción no se puede deshacer.`
+      )
+    ) {
+      return;
+    }
+    setBusyKey("delete-match");
+    setErrorMsg(null);
+    try {
+      const res = await fetch(
+        `/api/admin/matches/${encodeURIComponent(activeMatch.id)}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) {
+        let errJson: { error?: string } | null = null;
+        try {
+          errJson = (await res.json()) as { error?: string };
+        } catch {
+          errJson = null;
+        }
+        setErrorMsg(
+          errJson?.error ?? `Error HTTP ${res.status} al eliminar el partido.`
+        );
+        return;
+      }
+      selectedMatchIdRef.current = "";
+      setSelectedMatchId("");
+      setScoreDraft("");
+      setCommentPlayerFilter("ALL");
+      await loadData();
+    } catch {
+      setErrorMsg("Error de red al eliminar el partido.");
+    } finally {
+      setBusyKey("");
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* Barra de control superior */}
       <section className="rounded-2xl border border-[#1E3A5F] bg-[#0D1F3C] p-4 sm:p-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-wrap items-end gap-3 flex-1">
-            <label className="min-w-[240px] flex-1">
+            <div className="min-w-[240px] flex-1">
               <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">
                 Partido seleccionado
               </span>
-              <select
-                value={selectedMatchId}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  selectedMatchIdRef.current = next;
-                  setSelectedMatchId(next);
-                  setCommentPlayerFilter("ALL");
-                  void loadData(next);
-                }}
-                className="w-full rounded-xl border border-[#1E3A5F] bg-[#071327] px-3 py-2.5 text-sm text-[#F8FAFC] focus:border-[#F5B800] focus:outline-none"
-              >
-                {data.matches.length === 0 ? (
-                  <option value="">Sin partidos creados</option>
-                ) : (
-                  data.matches.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.is_active ? "★ " : ""}Boca {m.result_score} {m.opponent} ({m.match_date})
-                    </option>
-                  ))
-                )}
-              </select>
-            </label>
+              <div className="flex items-center gap-2">
+                <select
+                  value={selectedMatchId}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    selectedMatchIdRef.current = next;
+                    setSelectedMatchId(next);
+                    setCommentPlayerFilter("ALL");
+                    void loadData(next);
+                  }}
+                  className="w-full rounded-xl border border-[#1E3A5F] bg-[#071327] px-3 py-2.5 text-sm text-[#F8FAFC] focus:border-[#F5B800] focus:outline-none"
+                >
+                  {data.matches.length === 0 ? (
+                    <option value="">Sin partidos creados</option>
+                  ) : (
+                    data.matches.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.is_active ? "★ " : ""}Boca {m.result_score} {m.opponent} ({m.match_date})
+                      </option>
+                    ))
+                  )}
+                </select>
+                <button
+                  type="button"
+                  disabled={!activeMatch || busyKey === "delete-match"}
+                  onClick={() => void handleDeleteMatch()}
+                  title="Eliminar partido seleccionado"
+                  aria-label="Eliminar partido seleccionado"
+                  className="inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-xl border border-[#1E3A5F] bg-[#071327] text-[#94A3B8] transition hover:border-red-500/60 hover:bg-red-500/15 hover:text-red-300 disabled:opacity-40 cursor-pointer"
+                >
+                  {busyKey === "delete-match" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
 
             {activeMatch ? (
               <div className="flex items-end gap-2">
@@ -690,7 +774,31 @@ export function Admin1x1Tab({
           <ViralCardGenerator
             scoreboard={scoreboard}
             settings={settings}
-            onSettingsUpdated={onSettingsUpdated}
+            onSettingsUpdated={
+              onSettingsUpdated
+                ? (next) => {
+                    onSettingsUpdated(next);
+                    if (next.obs_1x1_summary_active) {
+                      setData((prev) =>
+                        prev?.active_scoreboard
+                          ? {
+                              ...prev,
+                              active_scoreboard: {
+                                ...prev.active_scoreboard,
+                                lineups: prev.active_scoreboard.lineups.map(
+                                  (l) => ({
+                                    ...l,
+                                    is_featured_obs: false,
+                                  })
+                                ),
+                              },
+                            }
+                          : prev
+                      );
+                    }
+                  }
+                : undefined
+            }
           />
         </>
       ) : (

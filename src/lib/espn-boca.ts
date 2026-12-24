@@ -208,7 +208,7 @@ function parseMinute(displayValue?: string): number | null {
   return Math.min(130, Math.max(1, num));
 }
 
-function buildShortName(displayName: string, espnShort?: string): string {
+export function buildShortName(displayName: string, espnShort?: string): string {
   const clean = displayName.replace(/\s+/g, " ").trim();
   const tokens = clean.split(" ").filter(Boolean);
   if (tokens.length === 0) return espnShort?.trim() || "Jugador";

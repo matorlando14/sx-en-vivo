@@ -103,13 +103,25 @@ export default function OverlayLineaPage() {
       setCurrentTime(0);
       setDuration(Math.max(1, Number(msg.duration_sec) || 10));
 
-      const audio = new Audio(msg.audio_url);
+      // Setear crossOrigin ANTES de src para habilitar Web Audio sin caer en modo no-cors
+      const audio = new Audio();
       audio.crossOrigin = "anonymous";
       audio.preload = "auto";
+      audio.src = msg.audio_url;
       audioRef.current = audio;
 
-      // Normalización de volumen con DynamicsCompressorNode + AnalyserNode
-      const chain = attachNormalizedAudioChain(audio, 1.25);
+      // Ganancia base configurable por querystring (?gain=1.45), acotada para proteger OBS
+      let baseGain = 1.45;
+      if (typeof window !== "undefined") {
+        const rawGain = new URLSearchParams(window.location.search).get("gain");
+        const parsedGain = rawGain !== null ? Number(rawGain) : NaN;
+        if (Number.isFinite(parsedGain)) {
+          baseGain = Math.min(2.5, Math.max(0.4, parsedGain));
+        }
+      }
+
+      // Normalización de volumen con DynamicsCompressorNode (nivelador + limitador) + GainNode + AnalyserNode
+      const chain = attachNormalizedAudioChain(audio, baseGain);
       chainRef.current = chain;
 
       audio.ontimeupdate = () => {
@@ -166,6 +178,10 @@ export default function OverlayLineaPage() {
       safetyTimerRef.current = setTimeout(() => {
         void finishMessage(msg.id);
       }, fallbackTimeoutMs);
+
+      if (chain) {
+        void chain.resume();
+      }
 
       audio.play().catch(() => {
         // Fallback sin CORS si Storage/navegador bloquea MediaElementSource
@@ -245,6 +261,19 @@ export default function OverlayLineaPage() {
       }
       const ch = sb
         .channel("sx-overlay-linea")
+        .on("broadcast", { event: "force_stop" }, () => {
+          if (playingIdRef.current) {
+            cleanupPlayback();
+            playingIdRef.current = null;
+            setExiting(true);
+            setTimeout(() => {
+              setActiveMsg(null);
+              setExiting(false);
+              setCurrentTime(0);
+              setBars(Array.from({ length: BAR_COUNT }, () => 0.14));
+            }, 420);
+          }
+        })
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "voice_messages" },
@@ -307,9 +336,7 @@ export default function OverlayLineaPage() {
     window.addEventListener("online", onOnline);
 
     const pollInterval = setInterval(() => {
-      if (!playingIdRef.current) {
-        void loadCurrentOnAir();
-      }
+      void loadCurrentOnAir();
     }, 3000);
 
     return () => {

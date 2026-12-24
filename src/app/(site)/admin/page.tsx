@@ -1,7 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Loader2, LogOut, Mic, Monitor, QrCode, Star } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Loader2,
+  LogOut,
+  Mic,
+  Monitor,
+  PowerOff,
+  QrCode,
+  Star,
+} from "lucide-react";
 import { AdminPinGate } from "@/components/admin/AdminPinGate";
 import { AdminLineaTab } from "@/components/admin/AdminLineaTab";
 import { Admin1x1Tab } from "@/components/admin/Admin1x1Tab";
@@ -18,6 +26,28 @@ export default function AdminPage() {
   const [tab, setTab] = useState<AdminTab>("linea");
   const [settings, setSettings] = useState<AppSettingsMap>(DEFAULT_APP_SETTINGS);
   const [qrOpen, setQrOpen] = useState(false);
+  const [clearingObs, setClearingObs] = useState(false);
+  const [obsResetCounter, setObsResetCounter] = useState(0);
+  const [obsNotice, setObsNotice] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showObsNotice = (type: "ok" | "err", text: string) => {
+    setObsNotice({ type, text });
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => {
+      setObsNotice(null);
+      noticeTimerRef.current = null;
+    }, 4000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
 
   const checkAuth = async () => {
     try {
@@ -39,13 +69,46 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (!authenticated) return;
-    fetch("/api/settings", { cache: "no-store" })
+    fetch("/api/settings?live=1", { cache: "no-store" })
       .then((r) => r.json())
       .then((d: { settings?: AppSettingsMap }) => {
         if (d.settings) setSettings(d.settings);
       })
       .catch(() => {});
   }, [authenticated]);
+
+  const handleClearAllOverlays = async () => {
+    if (
+      !window.confirm(
+        "¿Apagar todos los overlays en OBS ahora? (QR, Resumen 1×1, tarjeta 1×1 y audio al aire)"
+      )
+    ) {
+      return;
+    }
+    setClearingObs(true);
+    try {
+      const res = await fetch("/api/admin/obs/clear", { method: "POST" });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        settings?: AppSettingsMap;
+        error?: string;
+      };
+      if (!res.ok || !json.settings) {
+        showObsNotice(
+          "err",
+          json.error ?? "No se pudieron apagar los overlays."
+        );
+        return;
+      }
+      setSettings(json.settings);
+      setObsResetCounter((c) => c + 1);
+      showObsNotice("ok", "Listo: todos los overlays de OBS fueron apagados.");
+    } catch {
+      showObsNotice("err", "Error de red al apagar los overlays.");
+    } finally {
+      setClearingObs(false);
+    }
+  };
 
   const handleLogout = async () => {
     await fetch("/api/admin/auth", { method: "DELETE" });
@@ -86,6 +149,19 @@ export default function AdminPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={clearingObs}
+            onClick={() => void handleClearAllOverlays()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/60 bg-red-600/20 px-3.5 py-2 text-xs font-extrabold uppercase tracking-wide text-red-200 transition hover:bg-red-600 hover:text-white disabled:opacity-50 cursor-pointer"
+          >
+            {clearingObs ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <PowerOff className="h-4 w-4" />
+            )}
+            Apagar todos los overlays
+          </button>
+          <button
+            type="button"
             onClick={() => setQrOpen(true)}
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
               settings.obs_qr_active
@@ -110,6 +186,18 @@ export default function AdminPage() {
           </button>
         </div>
       </div>
+
+      {obsNotice ? (
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-xs font-bold ${
+            obsNotice.type === "ok"
+              ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+              : "border-red-500/40 bg-red-500/15 text-red-200"
+          }`}
+        >
+          {obsNotice.text}
+        </div>
+      ) : null}
 
       {/* Pestañas principales */}
       <div className="flex flex-wrap gap-2">
@@ -137,9 +225,17 @@ export default function AdminPage() {
       </div>
 
       {tab === "linea" ? (
-        <AdminLineaTab settings={settings} onSettingsUpdated={setSettings} />
+        <AdminLineaTab
+          settings={settings}
+          onSettingsUpdated={setSettings}
+          resetSignal={obsResetCounter}
+        />
       ) : tab === "1x1" ? (
-        <Admin1x1Tab settings={settings} onSettingsUpdated={setSettings} />
+        <Admin1x1Tab
+          settings={settings}
+          onSettingsUpdated={setSettings}
+          resetSignal={obsResetCounter}
+        />
       ) : (
         <AdminObsTab settings={settings} onSettingsUpdated={setSettings} />
       )}

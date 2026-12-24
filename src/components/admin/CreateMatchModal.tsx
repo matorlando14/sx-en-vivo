@@ -9,11 +9,13 @@ import {
   Download,
   Loader2,
   Sparkles,
+  UserPlus,
   X,
 } from "lucide-react";
 import type {
   LineupRole,
   Player,
+  PlayerPosition,
   ScoreboardData,
 } from "@/types/database";
 
@@ -84,6 +86,15 @@ export function CreateMatchModal({
     type: "ok" | "warn";
     text: string;
   } | null>(null);
+
+  // Alta rápida de jugador
+  const [quickPlayerOpen, setQuickPlayerOpen] = useState(false);
+  const [qpName, setQpName] = useState("");
+  const [qpNumber, setQpNumber] = useState("");
+  const [qpPosition, setQpPosition] = useState<PlayerPosition>("MED");
+  const [qpCategory, setQpCategory] = useState<"Primera" | "Reserva">("Primera");
+  const [qpSaving, setQpSaving] = useState(false);
+  const [qpError, setQpError] = useState("");
 
   const filteredPlayers = useMemo(() => {
     if (catFilter === "ALL") return players;
@@ -306,6 +317,80 @@ export function CreateMatchModal({
       type: "ok",
       text: `Copiados ${Object.keys(next).length} titulares del último partido. Ajustá los cambios y cargá rival/resultado.`,
     });
+  };
+
+  const handleQuickCreatePlayer = async () => {
+    const cleanName = qpName.trim();
+    if (cleanName.length < 2) {
+      setQpError("Ingresá al menos nombre y apellido del jugador.");
+      return;
+    }
+
+    let parsedNumber: number | null = null;
+    if (qpNumber.trim().length > 0) {
+      const n = Number(qpNumber.trim());
+      if (!Number.isInteger(n) || n < 1 || n > 99) {
+        setQpError("El dorsal debe ser un número entre 1 y 99.");
+        return;
+      }
+      parsedNumber = n;
+    }
+
+    setQpSaving(true);
+    setQpError("");
+    try {
+      const res = await fetch("/api/admin/players", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: cleanName,
+          number: parsedNumber,
+          position: qpPosition,
+          category: qpCategory,
+        }),
+      });
+      const json = (await res.json()) as {
+        error?: string;
+        player?: Player;
+        players?: Player[];
+      };
+      if (!res.ok || !json.player) {
+        setQpError(json.error ?? "No se pudo agregar el jugador.");
+        return;
+      }
+
+      if (json.players && onPlayersUpdated) {
+        onPlayersUpdated(json.players);
+      }
+      const created = json.player;
+      const roleForNew: LineupRole = startersCount < 11 ? "starter" : "sub";
+      setSelected((prev) => ({
+        ...prev,
+        [created.id]: {
+          role: roleForNew,
+          minute_in: "",
+          goals: 0,
+          yellow_cards: 0,
+          red_card: false,
+        },
+      }));
+      if (catFilter !== "ALL" && catFilter !== created.category) {
+        setCatFilter("ALL");
+      }
+      setQpName("");
+      setQpNumber("");
+      setQpPosition("MED");
+      setQpCategory("Primera");
+      setQuickPlayerOpen(false);
+      setImportNotice({
+        type: "ok",
+        text: `Agregado ${created.short_name}${created.number ? ` (#${created.number})` : ""} (${created.position}) y seleccionado como ${roleForNew === "starter" ? "titular" : "suplente"}.`,
+      });
+    } catch {
+      setQpError("Error de red al crear el jugador.");
+    } finally {
+      setQpSaving(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -574,21 +659,38 @@ export function CreateMatchModal({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-xl border border-[#1E3A5F] bg-[#071327] p-1">
-                {(["ALL", "Primera", "Reserva"] as const).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setCatFilter(cat)}
-                    className={`rounded-lg px-3 py-1 text-xs font-bold cursor-pointer ${
-                      catFilter === cat
-                        ? "bg-[#F5B800] text-[#071327]"
-                        : "text-[#94A3B8] hover:text-[#F8FAFC]"
-                    }`}
-                  >
-                    {cat === "ALL" ? "Todo el plantel" : cat}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-xl border border-[#1E3A5F] bg-[#071327] p-1">
+                  {(["ALL", "Primera", "Reserva"] as const).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCatFilter(cat)}
+                      className={`rounded-lg px-3 py-1 text-xs font-bold cursor-pointer ${
+                        catFilter === cat
+                          ? "bg-[#F5B800] text-[#071327]"
+                          : "text-[#94A3B8] hover:text-[#F8FAFC]"
+                      }`}
+                    >
+                      {cat === "ALL" ? "Todo el plantel" : cat}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickPlayerOpen((v) => !v);
+                    setQpError("");
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                    quickPlayerOpen
+                      ? "border-[#F5B800] bg-[#F5B800]/15 text-[#F5B800]"
+                      : "border-[#1E3A5F] bg-[#071327] text-[#F8FAFC] hover:border-[#F5B800] hover:text-[#F5B800]"
+                  }`}
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  + Jugador rápido
+                </button>
               </div>
               <div className="text-xs text-[#94A3B8]">
                 Titulares:{" "}
@@ -597,6 +699,99 @@ export function CreateMatchModal({
                 <strong className="text-emerald-400">{subsCount}</strong>
               </div>
             </div>
+
+            {quickPlayerOpen ? (
+              <div className="rounded-2xl border border-[#F5B800]/40 bg-[#071327]/95 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-end gap-2.5">
+                  <label className="min-w-[180px] flex-1">
+                    <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                      Nombre completo
+                    </span>
+                    <input
+                      type="text"
+                      value={qpName}
+                      onChange={(e) => setQpName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handleQuickCreatePlayer();
+                        }
+                      }}
+                      placeholder="Ej: Milton Delgado"
+                      className="w-full rounded-xl border border-[#1E3A5F] bg-[#0D1F3C] px-3 py-1.5 text-xs text-[#F8FAFC] placeholder:text-slate-500 focus:border-[#F5B800] focus:outline-none"
+                    />
+                  </label>
+                  <label className="w-20">
+                    <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                      Dorsal
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={qpNumber}
+                      onChange={(e) => setQpNumber(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          void handleQuickCreatePlayer();
+                        }
+                      }}
+                      placeholder="43"
+                      className="w-full rounded-xl border border-[#1E3A5F] bg-[#0D1F3C] px-2.5 py-1.5 text-xs text-[#F8FAFC] placeholder:text-slate-500 focus:border-[#F5B800] focus:outline-none"
+                    />
+                  </label>
+                  <label className="w-24">
+                    <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                      Posición
+                    </span>
+                    <select
+                      value={qpPosition}
+                      onChange={(e) =>
+                        setQpPosition(e.target.value as PlayerPosition)
+                      }
+                      className="w-full rounded-xl border border-[#1E3A5F] bg-[#0D1F3C] px-2.5 py-1.5 text-xs text-[#F8FAFC] focus:border-[#F5B800] focus:outline-none"
+                    >
+                      <option value="ARQ">ARQ</option>
+                      <option value="DEF">DEF</option>
+                      <option value="MED">MED</option>
+                      <option value="DEL">DEL</option>
+                    </select>
+                  </label>
+                  <label className="w-28">
+                    <span className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                      Categoría
+                    </span>
+                    <select
+                      value={qpCategory}
+                      onChange={(e) =>
+                        setQpCategory(e.target.value as "Primera" | "Reserva")
+                      }
+                      className="w-full rounded-xl border border-[#1E3A5F] bg-[#0D1F3C] px-2.5 py-1.5 text-xs text-[#F8FAFC] focus:border-[#F5B800] focus:outline-none"
+                    >
+                      <option value="Primera">Primera</option>
+                      <option value="Reserva">Reserva</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={qpSaving}
+                    onClick={() => void handleQuickCreatePlayer()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-1.5 text-xs font-extrabold text-[#071327] hover:bg-emerald-400 disabled:opacity-55 cursor-pointer"
+                  >
+                    {qpSaving ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Check className="h-3.5 w-3.5" />
+                    )}
+                    Agregar y seleccionar
+                  </button>
+                </div>
+                {qpError ? (
+                  <p className="text-xs text-red-300">{qpError}</p>
+                ) : null}
+              </div>
+            ) : null}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {filteredPlayers.map((p) => {

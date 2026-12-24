@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isAdminAuthenticated } from "@/lib/auth";
+import { broadcastOverlay1x1Update } from "@/lib/obs-broadcast";
 import { parseAppSettings } from "@/lib/settings";
 import {
   extractErrorMessage,
@@ -9,6 +10,7 @@ import {
 } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const updateSettingsSchema = z.object({
   active_stream_title: z.string().trim().min(2).max(100).optional(),
@@ -79,6 +81,17 @@ export async function PATCH(req: Request) {
       .upsert(upsertRows, { onConflict: "key" });
 
     if (upsertErr) throw upsertErr;
+
+    // Al proyectar la Placa Resumen Final 1×1, auto-ocultar cualquier tarjeta individual
+    if (parsed.data.obs_1x1_summary_active === true) {
+      const { error: clearErr } = await supabase
+        .from("match_lineups")
+        .update({ is_featured_obs: false })
+        .eq("is_featured_obs", true);
+
+      if (clearErr) throw clearErr;
+      await broadcastOverlay1x1Update(supabase);
+    }
 
     const { data: allRows, error: readErr } = await supabase
       .from("app_settings")
